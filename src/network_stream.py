@@ -56,29 +56,40 @@ class NetworkStreamer:
         return list(('780AAB', '4CA24E', '3C65D5'))
 
 
-    def fetch_callsigns_by_hex(self) -> dict:
+    def fetch_aircraft_by_hex(self) -> dict:
+        """What the feeder currently knows: {hex: {'callsign': str or None, 'position': (lat, lon) or None}}."""
         if not self.feeder_aircraft_url:
             return {}
         try:
             response = requests.get(self.feeder_aircraft_url, timeout=self.feeder_timeout_seconds)
             if response.status_code != 200:
-                print(f"Feeder API call failed with status code: {response.status_code}")
+                logger.warning('Feeder API call failed with status code %s', response.status_code)
                 return {}
-            payload = response.json()
-            aircraft = payload.get('aircraft', [])
-            callsigns_by_hex = {}
-            for entry in aircraft:
+            aircraft_by_hex = {}
+            for entry in response.json().get('aircraft', []):
                 hex_code = normalize_mode_s_hex(entry.get('hex') or '')
-                raw_cs = entry.get('flight') or entry.get('callsign') or ''
-                callsign = normalize_callsign(raw_cs)
-                if hex_code and callsign:
-                    callsigns_by_hex[hex_code] = callsign
-            logger.info(
-                'Feeder aircraft.json: %d entries, %d with hex+flight',
-                len(aircraft),
-                len(callsigns_by_hex),
-            )
-            return callsigns_by_hex
+                if not hex_code:
+                    continue
+                callsign = normalize_callsign(entry.get('flight') or entry.get('callsign') or '')
+                lat, lon = entry.get('lat'), entry.get('lon')
+                aircraft_by_hex[hex_code] = {
+                    'callsign': callsign or None,
+                    'position': None if lat is None or lon is None else (lat, lon),
+                }
+            return aircraft_by_hex
         except Exception:
-            logger.exception('Failed to fetch callsigns from feeder endpoint')
+            logger.exception('Failed to fetch aircraft from feeder endpoint')
             return {}
+
+
+    def fetch_receiver_position(self):
+        """(lat, lon) of the antenna from the feeder's receiver.json, or None."""
+        if not self.feeder_aircraft_url:
+            return None
+        url = self.feeder_aircraft_url.rsplit('/', 1)[0] + '/receiver.json'
+        try:
+            receiver = requests.get(url, timeout=self.feeder_timeout_seconds).json()
+            return (float(receiver['lat']), float(receiver['lon']))
+        except Exception:
+            logger.warning('No receiver position from the feeder; routes need an aircraft position')
+            return None

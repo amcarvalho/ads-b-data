@@ -1,6 +1,6 @@
 import psycopg2
 import configparser
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Dict, Optional
 
 class DatabaseManager:
@@ -13,12 +13,10 @@ class DatabaseManager:
             'password': password,
             'host': config.get('Database', 'host'),
         }
-        self.hours_since_last_record = int(config.get('General', 'hours_since_last_record'))
 
 
-    def is_there_a_recent_record(self, hex_code):
+    def is_there_a_recent_record(self, hex_code, since: datetime):
         with psycopg2.connect(**self.db_params) as conn:
-            x_hours_ago = datetime.now() - timedelta(self.hours_since_last_record)
             query = """
                 SELECT EXISTS (
                     SELECT 1 FROM adsb_data.adsb_data
@@ -26,12 +24,19 @@ class DatabaseManager:
                 );
             """
             cursor = conn.cursor()
-            cursor.execute(query, (hex_code, x_hours_ago))
+            cursor.execute(query, (hex_code, since))
             result = cursor.fetchone()[0]
             return result
 
 
-    def insert_record(self, data: dict, hex_code: str, route_data: Optional[Dict[str, Optional[str]]] = None):
+    def insert_record(
+        self,
+        data: dict,
+        hex_code: str,
+        route_data: Optional[Dict[str, Optional[str]]],
+        callsign: Optional[str],
+        seen_at: datetime,
+    ):
         route_data = route_data or {}
         with psycopg2.connect(**self.db_params) as conn:
             with conn.cursor() as cursor:
@@ -52,8 +57,9 @@ class DatabaseManager:
                         arrival_airport_city,
                         arrival_airport_country,
                         id,
-                        timestamp
-                    ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                        timestamp,
+                        callsign
+                    ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                     """,
                     (
                         data['icao_type'],
@@ -70,9 +76,9 @@ class DatabaseManager:
                         route_data.get('arrival_airport_city'),
                         route_data.get('arrival_airport_country'),
                         hex_code,
-                        datetime.now(),
+                        seen_at,
+                        callsign,
                     )
                 )
                 conn.commit()
-                print('Record inserted successfully.')
 

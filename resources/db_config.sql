@@ -20,6 +20,7 @@ create table adsb_data.adsb_data(
     arrival_airport_code VARCHAR(10),
     arrival_airport_city VARCHAR(100),
     arrival_airport_country VARCHAR(100),
+    callsign VARCHAR(16),
     PRIMARY KEY (id, timestamp)
 );
 create index adsb_data_id_index ON adsb_data.adsb_data (id);

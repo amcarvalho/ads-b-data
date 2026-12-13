@@ -80,12 +80,20 @@ class APIClient:
                 'arrival_airport_code': destination.get('icao_code') or destination.get('iata_code'),
                 'arrival_airport_city': destination.get('municipality'),
                 'arrival_airport_country': destination.get('country_name'),
+                'departure_position': self._position(origin),
+                'arrival_position': self._position(destination),
             }
             logger.debug('Callsign route ok %r dep=%s arr=%s', callsign, out['departure_airport_code'], out['arrival_airport_code'])
             return out
         except Exception:
             logger.exception('Failed to fetch route by callsign %r', callsign)
             return self._empty_route_fields()
+
+
+    @staticmethod
+    def _position(airport: dict):
+        lat, lon = airport.get('latitude'), airport.get('longitude')
+        return None if lat is None or lon is None else (float(lat), float(lon))
 
 
     def _empty_route_fields(self) -> Dict[str, Optional[str]]:

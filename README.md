@@ -2,11 +2,14 @@
 
 This service ingests aircraft hex codes from your ADS-B receiver stream, enriches aircraft metadata using ADSBDB, resolves route details by callsign, and stores records in PostgreSQL.
 
-## Route enrichment behavior
+## Recording and route enrichment
 
-- Callsign is fetched from your feeder endpoint (`/data/aircraft.json`) and matched by hex code.
-- Route data is fetched from `https://api.adsbdb.com/v0/callsign/{CALLSIGN}`.
-- If route lookup fails, is missing, or returns unknown callsign, records are still inserted with route fields set to `NULL`.
+- One row per aircraft per `hours_since_last_record` hours, stamped with when it was first heard.
+- Callsign and position come from your feeder (`/data/aircraft.json`). A new aircraft is held for up to
+  `callsign_wait_minutes` until both are known. (Held aircraft are lost if the service restarts.)
+- Route data is fetched from `https://api.adsbdb.com/v0/callsign/{CALLSIGN}` and the callsign is saved.
+- A route is kept only if its great-circle path passes near the aircraft (see `[Route]` in `config.ini`),
+  so stale routes and other legs of the same flight number are stored as `NULL`.
 
 ## Configuration
 
@@ -29,6 +32,11 @@ Fresh setup:
 Existing DB migration:
 
 - `psql -d adsb_data -f resources/migrations/001_add_route_columns.sql`
+- `psql -d adsb_data -f resources/migrations/002_add_callsign.sql` (**before** starting a version that saves callsigns)
+
+## Tests
+
+- `.venv/bin/python -m unittest discover tests`
 
 ## Run
 
